@@ -44,7 +44,7 @@
 </head>
 <body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
 
-  <!-- Toast Notification Container -->
+  <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- Main App Root -->
@@ -57,8 +57,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth,
-      signInAnonymously,
-      signInWithCustomToken,
       onAuthStateChanged,
       GoogleAuthProvider,
       signInWithPopup,
@@ -70,19 +68,19 @@
       getFirestore,
       doc,
       setDoc,
-      getDocs,
+      getDoc,
       deleteDoc,
-      onSnapshot,
-      collection
+      onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /*************************************************************************
-     * 1. CONSTANTS & SAMPLE DATA
+     * 1. CONSTANTS & SAMPLE QUESTIONS
      *************************************************************************/
+    const LOCAL_STORAGE_KEY = 'ktct_10de_cloud_cache_v2';
     const MAX_EXAMS = 10;
     const QUESTIONS_PER_EXAM = 60;
     const TARGET_TOTAL = MAX_EXAMS * QUESTIONS_PER_EXAM; // 600
-    const CHUNK_SIZE = 150; // Safe chunk size for Firestore 1MB doc limit
+    const CHUNK_SIZE = 150;
 
     const SAMPLE_QUESTIONS = [
       {
@@ -94,128 +92,82 @@
         explanation: 'Thuật ngữ "kinh tế chính trị" được sử dụng lần đầu tiên vào năm 1615 trong tác phẩm "Chuyên luận về kinh tế chính trị" của nhà kinh tế người Pháp Antoine de Montchrestien.'
       },
       {
-        chapter: '1',
-        question: 'Câu 2. Phương pháp nghiên cứu quan trọng nhất của kinh tế chính trị Mác - Lênin là gì?',
-        options: ['Trừu tượng hóa khoa học', 'Phân tích và tổng hợp', 'Mô hình hóa', 'Điều tra thống kê'],
-        answer: 0,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 1, Mục II.2',
-        explanation: 'Do không thể dùng kính hiển vi hay thuốc thử hóa học như khoa học tự nhiên, phương pháp trừu tượng hóa khoa học là phương pháp đặc thù và quan trọng nhất của KTCT Mác - Lênin.'
-      },
-      {
         chapter: '2',
-        question: 'Câu 3. Tính chất hai mặt của lao động sản xuất hàng hóa là:',
+        question: 'Câu 2. Tính chất hai mặt của lao động sản xuất hàng hóa là:',
         options: ['Lao động tư nhân và lao động xã hội', 'Lao động giản đơn và lao động phức tạp', 'Lao động cụ thể và lao động trừu tượng', 'Lao động quá khứ và lao động sống'],
         answer: 2,
         citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 2, Mục I.2',
-        explanation: 'Sở dĩ hàng hóa có hai thuộc tính (giá trị sử dụng và giá trị) là vì lao động sản xuất hàng hóa có tính chất hai mặt: lao động cụ thể tạo ra giá trị sử dụng và lao động trừu tượng tạo ra giá trị.'
-      },
-      {
-        chapter: '2',
-        question: 'Câu 4. Lượng giá trị của một đơn vị hàng hóa thay đổi như thế nào khi năng suất lao động tăng lên?',
-        options: ['Tỷ lệ thuận với năng suất lao động', 'Tỷ lệ nghịch với năng suất lao động', 'Không thay đổi', 'Tăng lên tương ứng với cường độ lao động'],
-        answer: 1,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 2, Mục I.2',
-        explanation: 'Khi năng suất lao động tăng, thời gian lao động xã hội cần thiết để sản xuất ra một đơn vị hàng hóa giảm xuống, nên lượng giá trị của một đơn vị hàng hóa tỷ lệ nghịch với năng suất lao động.'
+        explanation: 'Lao động sản xuất hàng hóa có tính chất hai mặt: lao động cụ thể tạo ra giá trị sử dụng và lao động trừu tượng tạo ra giá trị.'
       },
       {
         chapter: '3',
-        question: 'Câu 5. Điều kiện tất yếu để sức lao động trở thành hàng hóa là:',
-        options: ['Người lao động tự nguyện đi làm thuê', 'Người lao động được tự do về thân thể', 'Người lao động không có đủ tư liệu sản xuất cần thiết', 'Cả b và c'],
-        answer: 3,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 3, Mục I.1',
-        explanation: 'Sức lao động chỉ biến thành hàng hóa khi hội đủ 2 điều kiện: (1) người lao động được tự do về thân thể và (2) người lao động không có đủ tư liệu sản xuất để tự kết hợp với sức lao động tạo ra sản phẩm bán.'
-      },
-      {
-        chapter: '3',
-        question: 'Câu 6. Tư bản bất biến (c) là bộ phận tư bản mà:',
+        question: 'Câu 3. Tư bản bất biến (c) là bộ phận tư bản mà:',
         options: ['Giá trị của nó lớn lên trong quá trình sản xuất', 'Giá trị của nó không thay đổi về lượng và được chuyển nguyên vẹn sang sản phẩm', 'Là nguồn gốc trực tiếp tạo ra giá trị thặng dư', 'Chỉ bao gồm tiền lương trả cho công nhân'],
         answer: 1,
         citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 3, Mục I.1',
-        explanation: 'Tư bản bất biến (c) tồn tại dưới hình thái tư liệu sản xuất, giá trị của nó được lao động cụ thể bảo tồn và chuyển nguyên vẹn vào sản phẩm mới, không biến đổi về lượng.'
+        explanation: 'Tư bản bất biến (c) tồn tại dưới hình thái tư liệu sản xuất, giá trị của nó được lao động cụ thể bảo tồn và chuyển nguyên vẹn vào sản phẩm mới.'
       },
       {
         chapter: '4',
-        question: 'Câu 7. Chủ nghĩa tư bản độc quyền xuất hiện vào thời kỳ lịch sử nào?',
+        question: 'Câu 4. Chủ nghĩa tư bản độc quyền xuất hiện vào thời kỳ lịch sử nào?',
         options: ['Cuối thế kỷ XVII đầu thế kỷ XVIII', 'Cuối thế kỷ XVIII đầu thế kỷ XIX', 'Cuối thế kỷ XIX đầu thế kỷ XX', 'Sau Chiến tranh thế giới thứ hai'],
         answer: 2,
         citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 4, Mục I.1',
-        explanation: 'Chủ nghĩa tư bản độc quyền xuất hiện vào cuối thế kỷ XIX đầu thế kỷ XX dưới tác động của cuộc cách mạng khoa học kỹ thuật lần thứ hai và quá trình tích tụ, tập trung sản xuất cao.'
-      },
-      {
-        chapter: '4',
-        question: 'Câu 8. Chọn mệnh đề đúng về mối quan hệ giữa độc quyền và cạnh tranh:',
-        options: ['Độc quyền thủ tiêu hoàn toàn cạnh tranh', 'Độc quyền sinh ra từ cạnh tranh, đối lập với cạnh tranh nhưng không thủ tiêu cạnh tranh', 'Độc quyền và cạnh tranh không đối lập nhau', 'Trong giai đoạn độc quyền chỉ còn cạnh tranh giữa các ngành'],
-        answer: 1,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 4, Mục I.2',
-        explanation: 'Độc quyền sinh ra từ cạnh tranh tự do, đối lập với cạnh tranh tự do nhưng không thủ tiêu được cạnh tranh; trái lại còn làm cho cạnh tranh trở nên đa dạng và gay gắt hơn.'
+        explanation: 'Chủ nghĩa tư bản độc quyền xuất hiện vào cuối thế kỷ XIX đầu thế kỷ XX dưới tác động của cách mạng khoa học kỹ thuật lần thứ hai.'
       },
       {
         chapter: '5',
-        question: 'Câu 9. Mô hình kinh tế tổng quát trong thời kỳ quá độ lên CNXH ở Việt Nam là:',
+        question: 'Câu 5. Mô hình kinh tế tổng quát trong thời kỳ quá độ lên CNXH ở Việt Nam là:',
         options: ['Kinh tế kế hoạch hóa tập trung', 'Kinh tế thị trường tự do', 'Kinh tế thị trường định hướng xã hội chủ nghĩa', 'Kinh tế hàng hóa giản đơn'],
         answer: 2,
         citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 5, Mục I.1',
-        explanation: 'Từ Đại hội IX (2001), Đảng Cộng sản Việt Nam xác định mô hình kinh tế tổng quát của nước ta trong thời kỳ quá độ lên CNXH là nền kinh tế thị trường định hướng xã hội chủ nghĩa.'
-      },
-      {
-        chapter: '5',
-        question: 'Câu 10. Động lực trực tiếp và quan trọng nhất của các chủ thể và hoạt động kinh tế - xã hội là:',
-        options: ['Lợi ích kinh tế', 'Lợi ích chính trị', 'Lợi ích văn hóa', 'Lợi ích tinh thần'],
-        answer: 0,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 5, Mục III.1',
-        explanation: 'Lợi ích kinh tế là động lực trực tiếp của các chủ thể và hoạt động kinh tế - xã hội, đồng thời là cơ sở thúc đẩy sự phát triển các lợi ích khác.'
+        explanation: 'Từ Đại hội IX (2001), Đảng Cộng sản Việt Nam xác định mô hình kinh tế tổng quát là nền kinh tế thị trường định hướng xã hội chủ nghĩa.'
       },
       {
         chapter: '6',
-        question: 'Câu 11. Quốc gia nào tiến hành công nghiệp hóa đầu tiên trên thế giới?',
+        question: 'Câu 6. Quốc gia nào tiến hành công nghiệp hóa đầu tiên trên thế giới?',
         options: ['Mỹ', 'Anh', 'Đức', 'Pháp'],
         answer: 1,
         citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 6, Mục I.1',
-        explanation: 'Nước Anh là quốc gia tiến hành cuộc Cách mạng công nghiệp lần thứ nhất và công nghiệp hóa đầu tiên trên thế giới vào giữa thế kỷ XVIII, bắt đầu từ ngành công nghiệp nhẹ (dệt).'
-      },
-      {
-        chapter: '6',
-        question: 'Câu 12. Trong quá trình công nghiệp hóa, hiện đại hóa ở Việt Nam, yếu tố nào được xác định là động lực then chốt?',
-        options: ['Tài nguyên thiên nhiên', 'Vốn vay nước ngoài', 'Khoa học - công nghệ', 'Lao động phổ thông giá rẻ'],
-        answer: 2,
-        citation: 'Giáo trình KTCT Mác - Lênin (2021), Chương 6, Mục I.2',
-        explanation: 'Trong quá trình công nghiệp hóa, hiện đại hóa gắn với phát triển kinh tế tri thức, khoa học - công nghệ giữ vai trò là động lực then chốt thúc đẩy tăng năng suất và chuyển dịch cơ cấu kinh tế.'
+        explanation: 'Nước Anh là quốc gia tiến hành cuộc Cách mạng công nghiệp lần thứ nhất và công nghiệp hóa đầu tiên trên thế giới vào giữa thế kỷ XVIII.'
       }
     ];
 
     /*************************************************************************
-     * 2. STATE & FIREBASE SETUP
+     * 2. APPLICATION STATE & FIREBASE VARIABLES
      *************************************************************************/
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'ktct-10-exams-app';
-    let fbApp = null;
+    let app = null;
     let auth = null;
     let db = null;
     let currentUser = null;
-    let unsubMeta = null;
-    let unsubBank = null;
+    let unsubProgress = null;
+    let unsubBankMeta = null;
     let syncStatus = 'offline'; // 'offline' | 'syncing' | 'synced' | 'error'
-    let saveDebounceTimer = null;
+    let saveProgressTimer = null;
+    let lastLoadedBankUpdatedAt = 0;
 
     let state = {
-      questions: [],       // Full question bank
-      splitMode: 'even',   // 'even' (chia đều các chương) | 'sequential' (tuần tự theo số câu)
-      examIds: [],         // Array of up to 10 arrays of question IDs (each max 60)
-      progress: {},        // { [questionId]: { chosen: number, isCorrect: boolean, updatedAt: number } }
-      wrongIds: [],        // Array of question IDs currently wrong
-      examScores: {},      // { [examIndex]: { bestScore: number, lastScore: number, correct: number, total: number, attempts: number, updatedAt: number } }
+      questions: [],            // Normalized question bank
+      distributionMode: 'even', // 'even' | 'sequential'
+      examOrder: [],            // Array of up to 10 arrays of question IDs
+      answeredMap: {},          // { [questionId]: { chosen: number, isCorrect: boolean, updatedAt: number } }
+      wrongIds: [],             // Array of question IDs currently wrong
+      examScores: {},           // { [examIdx]: { bestScore, lastScore, correct, total, attempts, updatedAt } }
+      updatedAt: 0,
+      bankUpdatedAt: 0,
     };
 
     let session = {
-      view: 'dashboard',   // 'dashboard' | 'quiz' | 'result'
-      mode: 'practice',    // 'practice' | 'exam' | 'wrong'
-      examIndex: null,     // 0..9 or null
+      view: 'dashboard',        // 'dashboard' | 'quiz' | 'result'
+      mode: 'practice',         // 'practice' | 'exam' | 'wrong'
+      examIndex: null,          // 0..9 or null
       title: '',
       questions: [],
       currentIndex: 0,
-      answers: {},         // { [questionId]: chosenIndex }
-      flagged: {},         // { [questionId]: boolean }
+      answers: {},              // { [questionId]: chosenIndex }
+      flagged: {},              // { [questionId]: boolean }
       submitted: false,
-      navFilter: 'all',    // 'all' | 'correct' | 'wrong' | 'flagged' | 'unanswered'
+      navFilter: 'all',         // 'all' | 'correct' | 'wrong' | 'flagged' | 'unanswered'
       timerSeconds: 0,
       timerInterval: null,
       startTime: null,
@@ -223,11 +175,11 @@
     };
 
     /*************************************************************************
-     * 3. ICONS (INLINE SVGs)
+     * 3. INLINE SVG ICONS
      *************************************************************************/
     const Icons = {
       cloud: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`,
-      cloudCheck: `<svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+      user: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`,
       upload: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>`,
       uploadLg: `<svg class="w-10 h-10 text-indigo-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>`,
       refresh: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
@@ -249,33 +201,61 @@
     };
 
     /*************************************************************************
-     * 4. FIREBASE INITIALIZATION & CLOUD SYNC
+     * 4. LOCALSTORAGE CACHE
+     *************************************************************************/
+    function loadLocalCache() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          state.questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+          state.distributionMode = parsed.distributionMode || 'even';
+          state.examOrder = Array.isArray(parsed.examOrder) ? parsed.examOrder : [];
+          state.answeredMap = parsed.answeredMap || {};
+          state.wrongIds = Array.isArray(parsed.wrongIds) ? parsed.wrongIds : [];
+          state.examScores = parsed.examScores || {};
+          state.updatedAt = parsed.updatedAt || 0;
+          state.bankUpdatedAt = parsed.bankUpdatedAt || 0;
+        }
+      } catch (e) {
+        console.error('Lỗi đọc localStorage:', e);
+      }
+    }
+
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Lỗi lưu localStorage:', e);
+      }
+    }
+
+    /*************************************************************************
+     * 5. FIREBASE INITIALIZATION & REAL-TIME CLOUD SYNC
      *************************************************************************/
     async function initFirebase() {
       try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-          syncStatus = 'offline';
-          renderCurrentView();
-          return;
-        }
-        const firebaseConfig = JSON.parse(__firebase_config);
-        fbApp = initializeApp(firebaseConfig);
-        auth = getAuth(fbApp);
-        db = getFirestore(fbApp);
+        const firebaseConfig = {
+          apiKey: "AIzaSyBAV_rJhV55fvLinIP6i9vB10VzwatHOJc",
+          authDomain: "ontapktct.firebaseapp.com",
+          projectId: "ontapktct",
+          storageBucket: "ontapktct.firebasestorage.app",
+          messagingSenderId: "327653069650",
+          appId: "1:327653069650:web:f56dfc50896dfae99ee08b",
+          measurementId: "G-2LZ5K0EL42"
+        };
 
-        // RULE 3: Authenticate FIRST before any Firestore query
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
 
-        onAuthStateChanged(auth, (user) => {
+        onAuthStateChanged(auth, async (user) => {
           currentUser = user;
           if (user) {
-            attachFirestoreListeners(user.uid);
+            await attachFirestoreSync(user.uid);
           } else {
-            detachFirestoreListeners();
+            detachFirestoreSync();
             syncStatus = 'offline';
             renderCurrentView();
           }
@@ -287,151 +267,269 @@
       }
     }
 
-    function detachFirestoreListeners() {
-      if (unsubMeta) { unsubMeta(); unsubMeta = null; }
-      if (unsubBank) { unsubBank(); unsubBank = null; }
+    function detachFirestoreSync() {
+      if (unsubProgress) { unsubProgress(); unsubProgress = null; }
+      if (unsubBankMeta) { unsubBankMeta(); unsubBankMeta = null; }
+      lastLoadedBankUpdatedAt = 0;
     }
 
-    function attachFirestoreListeners(uid) {
+    async function attachFirestoreSync(uid) {
       if (!db || !uid) return;
-      detachFirestoreListeners();
+      detachFirestoreSync();
       syncStatus = 'syncing';
       updateSyncBadge();
 
-      // Strict path: /artifacts/{appId}/users/{userId}/ktct_data/meta
-      const metaRef = doc(db, 'artifacts', appId, 'users', uid, 'ktct_data', 'meta');
-      unsubMeta = onSnapshot(metaRef, (snap) => {
+      const progressRef = doc(db, 'users', uid, 'ktct_10de', 'progress');
+      const bankMetaRef = doc(db, 'users', uid, 'ktct_10de', 'bank_meta');
+
+      // Initial check: if Cloud is empty and local has data, push local data automatically
+      try {
+        const [progSnap, metaSnap] = await Promise.all([getDoc(progressRef), getDoc(bankMetaRef)]);
+        if (!metaSnap.exists() && state.questions.length > 0) {
+          await pushBankToCloud();
+        }
+        if (!progSnap.exists() && (state.questions.length > 0 || Object.keys(state.answeredMap).length > 0)) {
+          await pushProgressToCloud();
+        }
+      } catch (err) {
+        console.error('Initial cloud check error:', err);
+      }
+
+      // Real-time listener for progress
+      unsubProgress = onSnapshot(progressRef, (snap) => {
         if (snap.exists()) {
           const data = snap.data();
-          state.splitMode = data.splitMode || 'even';
-          state.examIds = data.examIdsJson ? JSON.parse(data.examIdsJson) : [];
-          state.progress = data.progress || {};
-          state.wrongIds = Array.isArray(data.wrongIds) ? data.wrongIds : [];
-          state.examScores = data.examScores || {};
+          if ((data.updatedAt || 0) >= state.updatedAt || Object.keys(state.answeredMap).length === 0) {
+            state.answeredMap = data.answeredMap || {};
+            state.wrongIds = Array.isArray(data.wrongIds) ? data.wrongIds : [];
+            state.examScores = data.examScores || {};
+            state.distributionMode = data.distributionMode || 'even';
+            state.examOrder = data.examOrderJson ? JSON.parse(data.examOrderJson) : (Array.isArray(data.examOrder) ? data.examOrder : state.examOrder);
+            state.updatedAt = data.updatedAt || Date.now();
+            saveLocalCache();
+          }
         }
         syncStatus = 'synced';
         renderCurrentView();
       }, (err) => {
-        console.error('Firestore meta listener error:', err);
+        console.error('Progress snapshot error:', err);
         syncStatus = 'error';
         updateSyncBadge();
       });
 
-      // Strict path: /artifacts/{appId}/users/{userId}/ktct_bank
-      const bankCol = collection(db, 'artifacts', appId, 'users', uid, 'ktct_bank');
-      unsubBank = onSnapshot(bankCol, (snapshot) => {
-        const chunks = [];
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          if (d && Array.isArray(d.items)) {
-            chunks.push({ index: d.index || 0, items: d.items });
-          }
-        });
-        chunks.sort((a, b) => a.index - b.index);
-        const merged = [];
-        for (const c of chunks) merged.push(...c.items);
-        if (merged.length > 0 || state.questions.length === 0) {
-          state.questions = merged;
-          if (state.questions.length > 0 && state.examIds.length === 0) {
-            buildTenExams(state.splitMode, false);
+      // Real-time listener for bank_meta
+      unsubBankMeta = onSnapshot(bankMetaRef, async (snap) => {
+        if (snap.exists()) {
+          const meta = snap.data();
+          const remoteUpdatedAt = meta.updatedAt || 0;
+          if (remoteUpdatedAt !== lastLoadedBankUpdatedAt && (remoteUpdatedAt > state.bankUpdatedAt || state.questions.length === 0)) {
+            await loadBankChunksFromCloud(uid, meta.totalChunks || 0, remoteUpdatedAt);
           }
         }
         syncStatus = 'synced';
         renderCurrentView();
       }, (err) => {
-        console.error('Firestore bank listener error:', err);
+        console.error('Bank meta snapshot error:', err);
         syncStatus = 'error';
         updateSyncBadge();
       });
     }
 
-    function scheduleSaveMeta() {
+    async function loadBankChunksFromCloud(uid, totalChunks, remoteUpdatedAt) {
+      if (!db || !uid || totalChunks <= 0) return;
+      syncStatus = 'syncing';
+      updateSyncBadge();
+      try {
+        const promises = [];
+        for (let i = 0; i < totalChunks; i++) {
+          promises.push(getDoc(doc(db, 'users', uid, 'ktct_10de', `bank_chunk_${i}`)));
+        }
+        const snaps = await Promise.all(promises);
+        const merged = [];
+        for (const s of snaps) {
+          if (s.exists() && Array.isArray(s.data().items)) {
+            merged.push(...s.data().items);
+          }
+        }
+        state.questions = merged;
+        state.bankUpdatedAt = remoteUpdatedAt || Date.now();
+        lastLoadedBankUpdatedAt = state.bankUpdatedAt;
+        if (state.questions.length > 0 && state.examOrder.length === 0) {
+          buildTenExams(state.distributionMode, false);
+        }
+        saveLocalCache();
+        syncStatus = 'synced';
+        renderCurrentView();
+      } catch (err) {
+        console.error('Error loading bank chunks:', err);
+        syncStatus = 'error';
+        updateSyncBadge();
+      }
+    }
+
+    function schedulePushProgress() {
+      state.updatedAt = Date.now();
+      saveLocalCache();
       if (!db || !currentUser) return;
       syncStatus = 'syncing';
       updateSyncBadge();
-      clearTimeout(saveDebounceTimer);
-      saveDebounceTimer = setTimeout(async () => {
-        await saveMetaToCloud();
+      clearTimeout(saveProgressTimer);
+      saveProgressTimer = setTimeout(() => {
+        pushProgressToCloud();
       }, 300);
     }
 
-    async function saveMetaToCloud() {
-      if (!db || !currentUser) return;
-      try {
-        const metaRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'ktct_data', 'meta');
-        await setDoc(metaRef, {
-          splitMode: state.splitMode,
-          examIdsJson: JSON.stringify(state.examIds),
-          progress: state.progress,
-          wrongIds: state.wrongIds,
-          examScores: state.examScores,
-          updatedAt: Date.now(),
-        });
-        syncStatus = 'synced';
-        updateSyncBadge();
-      } catch (err) {
-        console.error('Save meta error:', err);
-        syncStatus = 'error';
-        updateSyncBadge();
-      }
-    }
-
-    async function saveBankToCloud() {
+    async function pushProgressToCloud() {
       if (!db || !currentUser) return;
       syncStatus = 'syncing';
       updateSyncBadge();
       try {
-        const bankCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'ktct_bank');
-        // Delete old chunks first
-        const oldSnap = await getDocs(bankCol);
-        const deletePromises = [];
-        oldSnap.forEach(d => deletePromises.push(deleteDoc(d.ref)));
-        await Promise.all(deletePromises);
-
-        // Write new chunks
-        const totalChunks = Math.ceil(state.questions.length / CHUNK_SIZE);
-        const writePromises = [];
-        for (let i = 0; i < totalChunks; i++) {
-          const slice = state.questions.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-          const chunkRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'ktct_bank', `chunk_${i}`);
-          writePromises.push(setDoc(chunkRef, { index: i, items: slice }));
-        }
-        await Promise.all(writePromises);
-        await saveMetaToCloud();
+        const progressRef = doc(db, 'users', currentUser.uid, 'ktct_10de', 'progress');
+        await setDoc(progressRef, {
+          answeredMap: state.answeredMap,
+          wrongIds: state.wrongIds,
+          examScores: state.examScores,
+          examOrderJson: JSON.stringify(state.examOrder),
+          distributionMode: state.distributionMode,
+          updatedAt: state.updatedAt || Date.now(),
+        });
         syncStatus = 'synced';
         updateSyncBadge();
       } catch (err) {
-        console.error('Save bank error:', err);
+        console.error('Push progress error:', err);
         syncStatus = 'error';
         updateSyncBadge();
-        showToast('Lỗi đồng bộ ngân hàng câu hỏi lên đám mây.', 'error');
       }
+    }
+
+    async function pushBankToCloud() {
+      state.bankUpdatedAt = Date.now();
+      lastLoadedBankUpdatedAt = state.bankUpdatedAt;
+      saveLocalCache();
+      if (!db || !currentUser) return;
+      syncStatus = 'syncing';
+      updateSyncBadge();
+      try {
+        const uid = currentUser.uid;
+        const totalChunks = Math.ceil(state.questions.length / CHUNK_SIZE);
+        const writes = [];
+        for (let i = 0; i < totalChunks; i++) {
+          const slice = state.questions.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          writes.push(setDoc(doc(db, 'users', uid, 'ktct_10de', `bank_chunk_${i}`), { items: slice, index: i }));
+        }
+        await Promise.all(writes);
+        await setDoc(doc(db, 'users', uid, 'ktct_10de', 'bank_meta'), {
+          totalChunks,
+          totalQuestions: state.questions.length,
+          updatedAt: state.bankUpdatedAt,
+        });
+        await pushProgressToCloud();
+        syncStatus = 'synced';
+        updateSyncBadge();
+      } catch (err) {
+        console.error('Push bank error:', err);
+        syncStatus = 'error';
+        updateSyncBadge();
+        showToast('Lỗi đồng bộ ngân hàng câu hỏi lên Cloud.', 'error');
+      }
+    }
+
+    async function forcePullFromCloud() {
+      if (!db || !currentUser) {
+        showToast('Vui lòng đăng nhập để tải dữ liệu từ Cloud.', 'warning');
+        return;
+      }
+      syncStatus = 'syncing';
+      updateSyncBadge();
+      try {
+        const uid = currentUser.uid;
+        const [progSnap, metaSnap] = await Promise.all([
+          getDoc(doc(db, 'users', uid, 'ktct_10de', 'progress')),
+          getDoc(doc(db, 'users', uid, 'ktct_10de', 'bank_meta')),
+        ]);
+        if (metaSnap.exists()) {
+          await loadBankChunksFromCloud(uid, metaSnap.data().totalChunks || 0, metaSnap.data().updatedAt || Date.now());
+        }
+        if (progSnap.exists()) {
+          const data = progSnap.data();
+          state.answeredMap = data.answeredMap || {};
+          state.wrongIds = Array.isArray(data.wrongIds) ? data.wrongIds : [];
+          state.examScores = data.examScores || {};
+          state.distributionMode = data.distributionMode || 'even';
+          state.examOrder = data.examOrderJson ? JSON.parse(data.examOrderJson) : [];
+          state.updatedAt = data.updatedAt || Date.now();
+          saveLocalCache();
+        }
+        syncStatus = 'synced';
+        closeModal();
+        showToast('Đã tải lại toàn bộ dữ liệu từ Cloud!', 'success');
+        renderDashboard();
+      } catch (err) {
+        console.error(err);
+        syncStatus = 'error';
+        showToast('Không thể tải dữ liệu từ Cloud.', 'error');
+      }
+    }
+
+    async function forcePushToCloud() {
+      if (!db || !currentUser) {
+        showToast('Vui lòng đăng nhập để đẩy dữ liệu lên Cloud.', 'warning');
+        return;
+      }
+      await pushBankToCloud();
+      closeModal();
+      showToast('Đã đồng bộ toàn bộ dữ liệu lên Cloud!', 'success');
     }
 
     function updateSyncBadge() {
-      const el = document.getElementById('sync-status-pill');
+      const el = document.getElementById('sync-status-badge');
       if (!el) return;
-      if (syncStatus === 'syncing') {
+      if (!currentUser) {
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span> Offline`;
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600';
+      } else if (syncStatus === 'syncing') {
         el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Đang đồng bộ...`;
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
       } else if (syncStatus === 'synced') {
-        const label = currentUser?.email ? currentUser.email : 'Đã đồng bộ đám mây';
-        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ${escapeHtml(label)}`;
-      } else if (syncStatus === 'error') {
-        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Lỗi đồng bộ`;
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã đồng bộ Cloud`;
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else {
-        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span> Đồng bộ đám mây`;
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Lỗi đồng bộ`;
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
       }
     }
 
+    function translateAuthError(code) {
+      const map = {
+        'auth/unauthorized-domain': 'Tên miền chưa được cấp quyền trong Firebase Authentication (Authorized domains).',
+        'auth/popup-closed-by-user': 'Bạn đã đóng cửa sổ đăng nhập trước khi hoàn tất.',
+        'auth/popup-blocked': 'Trình duyệt đã chặn cửa sổ bật lên. Vui lòng cho phép popup rồi thử lại.',
+        'auth/invalid-credential': 'Email hoặc mật khẩu không chính xác.',
+        'auth/wrong-password': 'Mật khẩu không chính xác.',
+        'auth/user-not-found': 'Không tìm thấy tài khoản với email này.',
+        'auth/email-already-in-use': 'Email này đã được đăng ký. Vui lòng chuyển sang Đăng nhập.',
+        'auth/weak-password': 'Mật khẩu quá yếu (cần ít nhất 6 ký tự).',
+        'auth/invalid-email': 'Địa chỉ email không hợp lệ.',
+        'auth/network-request-failed': 'Lỗi kết nối mạng. Vui lòng kiểm tra internet.',
+      };
+      return map[code] || `Lỗi đăng nhập (${code || 'không xác định'}).`;
+    }
+
     /*************************************************************************
-     * 5. NORMALIZATION & 10-EXAM GENERATOR
+     * 6. JSON PARSER, NORMALIZATION & 10-EXAM BUILDER
      *************************************************************************/
-    function normalizeChapterKey(raw) {
+    function normalizeChapterName(raw) {
       if (raw === undefined || raw === null) return 'Khác';
       const str = String(raw).trim();
       if (!str) return 'Khác';
-      const match = str.match(/(?:chương|chuong|ch\.?)?\s*(\d+)/i);
-      return match && match[1] ? String(parseInt(match[1], 10)) : str;
+      const m = str.match(/(?:chương|chuong|ch\.?)?\s*(\d+)/i);
+      if (m && m[1]) return `Chương ${parseInt(m[1], 10)}`;
+      return str;
+    }
+
+    function getChapterNum(chapterName) {
+      const m = String(chapterName).match(/(\d+)/);
+      return m ? parseInt(m[1], 10) : 999;
     }
 
     function normalizeOptionText(opt) {
@@ -468,7 +566,7 @@
 
       return {
         id: item.id || generateStableId(question),
-        chapterKey: normalizeChapterKey(item.chapter),
+        chapter: normalizeChapterName(item.chapter),
         question,
         questionNum: extractQuestionNumber(question),
         options,
@@ -487,16 +585,11 @@
       return copy;
     }
 
-    /**
-     * Chia ngân hàng câu hỏi thành tối đa 10 đề (mỗi đề tối đa 60 câu, tổng tối đa 600 câu).
-     * - mode 'even': chia đều các chương vào 10 đề (stratified round-robin).
-     * - mode 'sequential': sắp xếp theo số câu rồi cắt tuần tự 60 câu/đề.
-     */
     function buildTenExams(mode = 'even', randomize = false) {
-      state.splitMode = mode;
+      state.distributionMode = mode;
       const bank = [...state.questions];
       if (bank.length === 0) {
-        state.examIds = [];
+        state.examOrder = [];
         return;
       }
 
@@ -514,30 +607,16 @@
           exams[examIdx].push(q.id);
         });
       } else {
-        // Group by chapter
         const byChapter = {};
         for (const q of bank) {
-          if (!byChapter[q.chapterKey]) byChapter[q.chapterKey] = [];
-          byChapter[q.chapterKey].push(q);
+          if (!byChapter[q.chapter]) byChapter[q.chapter] = [];
+          byChapter[q.chapter].push(q);
         }
-        const chapterKeys = Object.keys(byChapter).sort((a, b) => {
-          const na = parseInt(a, 10), nb = parseInt(b, 10);
-          if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-          return a.localeCompare(b);
-        });
+        const chapterKeys = Object.keys(byChapter).sort((a, b) => getChapterNum(a) - getChapterNum(b));
 
-        // Flatten stratified pool (shuffle inside each chapter if randomize or always for balanced mix)
-        const pool = [];
-        for (const k of chapterKeys) {
-          const list = randomize ? shuffleArray(byChapter[k]) : [...byChapter[k]].sort((a, b) => a.questionNum - b.questionNum);
-          pool.push(...list);
-        }
-
-        // If bank > 600, pick 600 proportionally across chapters
-        let selected = pool;
-        if (pool.length > TARGET_TOTAL) {
-          selected = [];
-          const ratio = TARGET_TOTAL / pool.length;
+        let selected = [];
+        if (bank.length > TARGET_TOTAL) {
+          const ratio = TARGET_TOTAL / bank.length;
           const leftovers = [];
           for (const k of chapterKeys) {
             const list = randomize ? shuffleArray(byChapter[k]) : [...byChapter[k]].sort((a, b) => a.questionNum - b.questionNum);
@@ -549,15 +628,19 @@
           if (needed > 0) {
             selected.push(...(randomize ? shuffleArray(leftovers) : leftovers).slice(0, needed));
           }
+        } else {
+          for (const k of chapterKeys) {
+            const list = randomize ? shuffleArray(byChapter[k]) : [...byChapter[k]].sort((a, b) => a.questionNum - b.questionNum);
+            selected.push(...list);
+          }
         }
 
-        // Round-robin distribute into exams so every exam has even chapter mix
         selected.forEach((q, idx) => {
           exams[idx % numExams].push(q.id);
         });
       }
 
-      state.examIds = exams.filter(e => e.length > 0);
+      state.examOrder = exams.filter(e => e.length > 0);
     }
 
     async function importQuestionArrays(arrays) {
@@ -581,13 +664,13 @@
       }
 
       state.questions.sort((a, b) => a.questionNum - b.questionNum);
-      buildTenExams(state.splitMode, false);
-      await saveBankToCloud();
+      buildTenExams(state.distributionMode, false);
+      await pushBankToCloud();
       return { added, skipped };
     }
 
     /*************************************************************************
-     * 6. UTILITIES (TOAST, MODAL, ESCAPE, TIME)
+     * 7. UTILITIES
      *************************************************************************/
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -605,7 +688,7 @@
         toast.style.opacity = '0';
         toast.style.transition = 'opacity 0.25s ease';
         setTimeout(() => toast.remove(), 250);
-      }, 3200);
+      }, 3400);
     }
 
     function openModal(htmlContent) {
@@ -649,12 +732,12 @@
     }
 
     /*************************************************************************
-     * 7. COMPUTED STATS
+     * 8. COMPUTED METRICS
      *************************************************************************/
     function getOverviewStats() {
       const qMap = getQuestionMap();
       const activeIds = new Set();
-      for (const list of state.examIds) {
+      for (const list of state.examOrder) {
         for (const id of list) if (qMap[id]) activeIds.add(id);
       }
 
@@ -663,7 +746,7 @@
       let correctQ = 0;
 
       for (const id of activeIds) {
-        const p = state.progress[id];
+        const p = state.answeredMap[id];
         if (p) {
           doneQ++;
           if (p.isCorrect) correctQ++;
@@ -677,7 +760,7 @@
 
       let attemptedExams = 0;
       let scoreSum = 0;
-      state.examIds.forEach((ids, idx) => {
+      state.examOrder.forEach((ids, idx) => {
         const info = getExamProgressInfo(idx, ids, qMap);
         if (info.attempted) {
           attemptedExams++;
@@ -695,7 +778,7 @@
         wrongCount,
         avgScore: attemptedExams > 0 ? (scoreSum / attemptedExams).toFixed(2) : '0.00',
         attemptedExams,
-        totalExams: state.examIds.length,
+        totalExams: state.examOrder.length,
       };
     }
 
@@ -706,8 +789,8 @@
       for (const id of ids) {
         const q = qMap[id];
         if (!q) continue;
-        chCounts[q.chapterKey] = (chCounts[q.chapterKey] || 0) + 1;
-        const p = state.progress[id];
+        chCounts[q.chapter] = (chCounts[q.chapter] || 0) + 1;
+        const p = state.answeredMap[id];
         if (p) {
           done++;
           if (p.isCorrect) correct++;
@@ -723,27 +806,27 @@
       if (saved) {
         attempted = true;
         bestScore = saved.bestScore;
-        status = `Hoàn thành • ${bestScore.toFixed(2)} đ`;
+        status = `Cao nhất: ${bestScore.toFixed(2)} đ`;
         statusClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else if (done > 0) {
         attempted = true;
         bestScore = (correct / done) * 10;
-        status = done === ids.length ? `Đã luyện • ${bestScore.toFixed(2)} đ` : 'Đang làm';
+        status = done === ids.length ? `Đã luyện • ${bestScore.toFixed(2)} đ` : 'Đang luyện';
         statusClass = done === ids.length
           ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
           : 'bg-amber-50 text-amber-700 border border-amber-200';
       }
 
       const chSummary = Object.keys(chCounts)
-        .sort((a, b) => (parseInt(a, 10) || 99) - (parseInt(b, 10) || 99))
-        .map(k => `C${k}: ${chCounts[k]}`)
+        .sort((a, b) => getChapterNum(a) - getChapterNum(b))
+        .map(k => `${k.replace('Chương ', 'C')}: ${chCounts[k]}`)
         .join(' • ');
 
       return { done, correct, total: ids.length, status, statusClass, bestScore, attempted, chSummary };
     }
 
     /*************************************************************************
-     * 8. RENDER DASHBOARD
+     * 9. RENDER DASHBOARD
      *************************************************************************/
     function renderCurrentView() {
       if (session.view === 'dashboard') renderDashboard();
@@ -756,30 +839,32 @@
       session.view = 'dashboard';
       const stats = getOverviewStats();
       const qMap = getQuestionMap();
-      const app = document.getElementById('app');
+      const appEl = document.getElementById('app');
 
-      app.innerHTML = `
+      appEl.innerHTML = `
         <!-- Top Header Card -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 mb-8 fade-in">
+        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-7 mb-8 fade-in">
           <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
             <div class="max-w-2xl">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-3">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                10 Đề chuẩn hóa • 60 câu/đề (Tổng 600 câu)
+              <div class="flex flex-wrap items-center gap-2 mb-3">
+                <span id="sync-status-badge"></span>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold">
+                  10 Đề chuẩn hóa • 60 câu/đề
+                </span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
                 Lộ trình 10 Đề thi Kinh tế Chính trị
               </h1>
-              <p class="mt-2 text-sm sm:text-base text-slate-500 leading-relaxed">
-                Hệ thống tự động bốc 600 câu từ ngân hàng câu hỏi của bạn, chia thành 10 đề chuẩn hóa và đồng bộ tiến trình học tập đa thiết bị.
+              <p class="mt-1.5 text-sm text-slate-500 leading-relaxed">
+                Tự động gộp file JSON, chia 600 câu thành 10 đề chuẩn hóa và đồng bộ tiến trình học tập thời gian thực giữa điện thoại và máy tính.
               </p>
             </div>
 
             <!-- Action Buttons -->
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
               <button onclick="openAuthModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
-                ${Icons.cloud}
-                <span id="sync-status-pill" class="inline-flex items-center gap-1.5"></span>
+                ${Icons.user}
+                <span class="max-w-[160px] truncate">${currentUser ? escapeHtml(currentUser.email || 'Tài khoản') : 'Đăng nhập Cloud'}</span>
               </button>
 
               <button onclick="openImportModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
@@ -796,13 +881,13 @@
                 <span>Ôn tập câu sai (${stats.wrongCount})</span>
               </button>
 
-              <button onclick="openManageModal()" title="Quản lý dữ liệu &amp; Chia lại đề" class="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-indigo-600 transition cursor-pointer">
+              <button onclick="openSettingsModal()" title="Cài đặt &amp; Sao lưu" class="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-indigo-600 transition cursor-pointer">
                 ${Icons.settings}
               </button>
             </div>
           </div>
 
-          <!-- 4 Overview Stat Cards -->
+          <!-- 4 Summary Stat Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-7">
             <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 flex flex-col justify-between">
               <div class="text-xs font-medium text-slate-500">Tổng số câu đã làm</div>
@@ -841,7 +926,7 @@
               <div class="text-xs font-medium text-slate-500">Điểm trung bình các đề</div>
               <div class="mt-2 flex items-baseline gap-1.5">
                 <span class="text-2xl font-extrabold text-indigo-600">${stats.avgScore}</span>
-                <span class="text-sm font-medium text-slate-500">(${stats.attemptedExams}/${stats.totalExams} đề)</span>
+                <span class="text-sm font-medium text-slate-500">(${stats.attemptedExams}/${stats.totalExams} đề đã thi)</span>
               </div>
               <div class="mt-2.5 text-[11px] text-slate-400">
                 Thang điểm 10 • Ngân hàng: ${stats.bankTotal} câu
@@ -850,12 +935,12 @@
           </div>
         </div>
 
-        <!-- Exam Grid or Empty State -->
-        ${state.examIds.length === 0 ? renderEmptyState() : renderExamGrid(qMap)}
+        <!-- Exam Grid or Empty Upload Zone -->
+        ${state.examOrder.length === 0 ? renderEmptyState() : renderExamGrid(qMap)}
       `;
 
       updateSyncBadge();
-      if (state.examIds.length === 0) {
+      if (state.examOrder.length === 0) {
         bindDropZone('empty-dropzone', 'empty-file-input');
       }
     }
@@ -870,7 +955,7 @@
             </div>
             <h2 class="text-lg sm:text-xl font-bold text-slate-900">Kéo thả các file JSON bộ đề vào đây</h2>
             <p class="mt-2 text-sm text-slate-500">
-              Chọn <strong>nhiều file .json cùng lúc</strong>. Hệ thống tự động gộp, lọc trùng và chia đều thành <strong>10 đề thi chuẩn hóa (60 câu/đề)</strong>.
+              Hỗ trợ chọn <strong>nhiều file .json cùng lúc</strong>. Hệ thống tự động gộp, lọc câu trùng và chia thành <strong>10 đề chuẩn hóa (60 câu/đề)</strong>.
             </p>
             <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button type="button" onclick="document.getElementById('empty-file-input').click()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition cursor-pointer">
@@ -879,7 +964,7 @@
               </button>
               <button type="button" onclick="event.stopPropagation(); loadSampleQuestions()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-sm transition cursor-pointer">
                 ${Icons.sparkles}
-                <span>Dùng bộ mẫu (12 câu)</span>
+                <span>Dùng bộ mẫu (6 câu)</span>
               </button>
             </div>
           </div>
@@ -888,7 +973,7 @@
     }
 
     function renderExamGrid(qMap) {
-      const cardsHtml = state.examIds.map((ids, idx) => {
+      const cardsHtml = state.examOrder.map((ids, idx) => {
         const info = getExamProgressInfo(idx, ids, qMap);
         const pct = info.total > 0 ? Math.round((info.done / info.total) * 100) : 0;
 
@@ -896,7 +981,7 @@
           <div onclick="openModeModal(${idx})" class="group bg-white rounded-2xl border border-slate-200/90 shadow-card hover:shadow-cardHover hover:border-indigo-300 p-5 flex flex-col justify-between transition-all duration-200 cursor-pointer">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
-                <span class="text-sm font-extrabold text-indigo-600">Đề số ${idx + 1}</span>
+                <span class="text-sm font-extrabold text-indigo-600">Đề ${idx + 1}</span>
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${info.statusClass}">
                   ${escapeHtml(info.status)}
                 </span>
@@ -930,14 +1015,22 @@
 
       return `
         <div class="fade-in">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
             <div>
-              <h2 class="text-lg sm:text-xl font-bold text-slate-900">Danh sách ${state.examIds.length} Đề thi chuẩn hóa</h2>
-              <p class="text-xs sm:text-sm text-slate-500">
-                Kiểu chia hiện tại: <strong>${state.splitMode === 'even' ? 'Chia đều các chương vào 10 đề' : 'Chia tuần tự theo số câu'}</strong>
-              </p>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900">Danh sách ${state.examOrder.length} Đề thi chuẩn hóa</h2>
+              <p class="text-xs sm:text-sm text-slate-500">Nhấn vào đề để chọn chế độ Luyện tập hoặc Thi thử 60 phút</p>
             </div>
+
+            <!-- Controls for distribution mode & reshuffle -->
             <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-xl bg-slate-200/70 p-1 text-xs font-semibold">
+                <button onclick="changeDistributionMode('even')" class="px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                  state.distributionMode === 'even' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }">Chia đều các chương</button>
+                <button onclick="changeDistributionMode('sequential')" class="px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                  state.distributionMode === 'sequential' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }">Tuần tự theo câu</button>
+              </div>
               <button onclick="reshuffleTenExams()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition cursor-pointer">
                 ${Icons.shuffle}
                 <span>Tạo lại bộ 10 đề ngẫu nhiên</span>
@@ -953,68 +1046,52 @@
     }
 
     /*************************************************************************
-     * 9. MODALS: AUTH / CLOUD SYNC, IMPORT JSON, MANAGE DATA, MODE SELECT
+     * 10. MODALS (AUTH, IMPORT, SETTINGS, MODE SELECT)
      *************************************************************************/
     function openAuthModal() {
-      const isAnon = !currentUser || currentUser.isAnonymous;
-      const uidDisplay = currentUser ? currentUser.uid : 'Chưa kết nối';
-
       openModal(`
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-lg font-bold text-slate-900">Đồng bộ đám mây đa thiết bị</h3>
+          <h3 class="text-lg font-bold text-slate-900">Tài khoản &amp; Đồng bộ Cloud</h3>
           <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 transition cursor-pointer">${Icons.close}</button>
         </div>
         <div class="p-6 space-y-5">
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-500 font-medium">Trạng thái:</span>
-              <span class="font-bold ${syncStatus === 'synced' ? 'text-emerald-600' : 'text-slate-700'}">
-                ${syncStatus === 'synced' ? 'Đã đồng bộ đám mây' : syncStatus === 'offline' ? 'Chưa cấu hình đám mây' : 'Đang kết nối'}
-              </span>
+          ${currentUser ? `
+            <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-sm space-y-1.5">
+              <div class="font-bold text-emerald-800">Đang đăng nhập &amp; đồng bộ thời gian thực</div>
+              <div class="text-xs text-emerald-700">Email: <strong>${escapeHtml(currentUser.email || 'Người dùng')}</strong></div>
+              <div class="text-[11px] text-emerald-600/90 font-mono break-all">UID: ${escapeHtml(currentUser.uid)}</div>
             </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-slate-500 font-medium">Tài khoản:</span>
-              <span class="font-semibold text-slate-800 truncate">${currentUser?.email || 'Khách (Ẩn danh)'}</span>
-            </div>
-            <div class="pt-1 border-t border-slate-200/70">
-              <span class="text-slate-500 font-medium">Mã người dùng (UID):</span>
-              <div class="mt-1 font-mono text-[11px] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 break-all select-all">${escapeHtml(uidDisplay)}</div>
-            </div>
-          </div>
-
-          ${!auth ? `
-            <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
-              Môi trường hiện tại chưa có cấu hình đám mây. Bạn vẫn có thể sử dụng tính năng <strong>Xuất / Khôi phục file sao lưu (.json)</strong> trong mục Cài đặt để chuyển tiến độ giữa các thiết bị.
-            </p>
-          ` : isAnon ? `
-            <div class="space-y-4">
-              <p class="text-xs text-slate-600">
-                Đăng nhập cùng một tài khoản trên điện thoại, máy tính bảng và laptop để tự động đồng bộ toàn bộ 10 đề thi, điểm số và danh sách câu sai.
-              </p>
-              <button onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
-                <span>Đăng nhập bằng Google</span>
+            <div class="flex items-center justify-between gap-3">
+              <button onclick="forcePushToCloud()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer">
+                Đồng bộ lên Cloud ngay
               </button>
-
-              <div class="relative flex items-center py-1">
-                <div class="flex-grow border-t border-slate-200"></div>
-                <span class="shrink mx-3 text-xs text-slate-400">hoặc Email &amp; Mật khẩu</span>
-                <div class="flex-grow border-t border-slate-200"></div>
-              </div>
-
-              <div class="space-y-2.5">
-                <input id="auth-email" type="email" placeholder="Email của bạn" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                <input id="auth-pass" type="password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                <div class="grid grid-cols-2 gap-2.5 pt-1">
-                  <button onclick="handleEmailAuth('login')" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer">Đăng nhập</button>
-                  <button onclick="handleEmailAuth('register')" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition cursor-pointer">Đăng ký mới</button>
-                </div>
-              </div>
+              <button onclick="handleSignOut()" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer">
+                Đăng xuất
+              </button>
             </div>
           ` : `
-            <div class="flex justify-end">
-              <button onclick="handleSignOut()" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer">
-                Đăng xuất tài khoản
-              </button>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Đăng nhập cùng một tài khoản trên điện thoại và máy tính để tự động đồng bộ toàn bộ 600 câu hỏi, 10 đề thi, điểm số và danh sách câu sai.
+            </p>
+
+            <button onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition cursor-pointer">
+              <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+              <span>Tiếp tục với Google</span>
+            </button>
+
+            <div class="relative flex items-center py-1">
+              <div class="flex-grow border-t border-slate-200"></div>
+              <span class="shrink mx-3 text-xs text-slate-400">hoặc Email &amp; Mật khẩu</span>
+              <div class="flex-grow border-t border-slate-200"></div>
+            </div>
+
+            <div class="space-y-2.5">
+              <input id="auth-email" type="email" placeholder="Nhập email của bạn" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input id="auth-pass" type="password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button onclick="handleEmailAuth('login')" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer">Đăng nhập</button>
+                <button onclick="handleEmailAuth('register')" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition cursor-pointer">Đăng ký mới</button>
+              </div>
             </div>
           `}
         </div>
@@ -1024,13 +1101,12 @@
     async function handleGoogleSignIn() {
       if (!auth) return;
       try {
-        const provider = new GoogleAuthProvider();
-        await signInWithPopup(auth, provider);
+        await signInWithPopup(auth, new GoogleAuthProvider());
         closeModal();
-        showToast('Đăng nhập Google thành công! Dữ liệu đang được đồng bộ.', 'success');
+        showToast('Đăng nhập Google thành công!', 'success');
       } catch (err) {
         console.error(err);
-        showToast('Không thể đăng nhập Google: ' + (err.message || 'Lỗi'), 'error');
+        showToast(translateAuthError(err.code), 'error');
       }
     }
 
@@ -1038,8 +1114,8 @@
       if (!auth) return;
       const email = document.getElementById('auth-email')?.value.trim();
       const pass = document.getElementById('auth-pass')?.value;
-      if (!email || !pass || pass.length < 6) {
-        showToast('Vui lòng nhập email hợp lệ và mật khẩu từ 6 ký tự trở lên.', 'warning');
+      if (!email || !pass) {
+        showToast('Vui lòng nhập đầy đủ email và mật khẩu.', 'warning');
         return;
       }
       try {
@@ -1048,12 +1124,12 @@
           showToast('Đăng ký tài khoản thành công!', 'success');
         } else {
           await signInWithEmailAndPassword(auth, email, pass);
-          showToast('Đăng nhập thành công! Đang tải dữ liệu đám mây.', 'success');
+          showToast('Đăng nhập thành công!', 'success');
         }
         closeModal();
       } catch (err) {
         console.error(err);
-        showToast('Lỗi xác thực: ' + (err.code || err.message), 'error');
+        showToast(translateAuthError(err.code), 'error');
       }
     }
 
@@ -1061,9 +1137,8 @@
       if (!auth) return;
       try {
         await signOut(auth);
-        await signInAnonymously(auth);
         closeModal();
-        showToast('Đã đăng xuất.', 'info');
+        showToast('Đã đăng xuất tài khoản.', 'info');
       } catch (err) {
         console.error(err);
       }
@@ -1088,7 +1163,7 @@
             <textarea id="paste-json-input" rows="4" placeholder='[{"chapter": "2", "question": "Câu 1...", "options": [...], "answer": 0, ...}]' class="w-full rounded-xl border border-slate-200 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
             <div class="mt-2.5 flex items-center justify-between">
               <button onclick="loadSampleQuestions(); closeModal();" class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer">
-                ${Icons.sparkles} Nạp bộ mẫu 12 câu
+                ${Icons.sparkles} Nạp bộ mẫu 6 câu
               </button>
               <button onclick="handlePasteJson()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer">
                 Nhập từ văn bản
@@ -1100,43 +1175,45 @@
       bindDropZone('modal-dropzone', 'modal-file-input', true);
     }
 
-    function openManageModal() {
+    function openSettingsModal() {
       openModal(`
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-lg font-bold text-slate-900">Quản lý đề thi &amp; Dữ liệu</h3>
+          <h3 class="text-lg font-bold text-slate-900">Cài đặt &amp; Sao lưu dữ liệu</h3>
           <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 transition cursor-pointer">${Icons.close}</button>
         </div>
-        <div class="p-6 space-y-4">
-          <!-- Split Mode -->
-          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
-            <div class="text-sm font-bold text-slate-900">Cách chia 600 câu vào 10 đề</div>
-            <div class="flex flex-col gap-2 text-xs text-slate-700">
-              <label class="inline-flex items-center gap-2 cursor-pointer">
-                <input type="radio" name="split-mode" value="even" ${state.splitMode === 'even' ? 'checked' : ''} onchange="changeSplitMode('even')" class="text-indigo-600 focus:ring-indigo-500" />
-                <span><strong>Chia đều các chương vào 10 đề (Khuyên dùng)</strong></span>
-              </label>
-              <label class="inline-flex items-center gap-2 cursor-pointer">
-                <input type="radio" name="split-mode" value="sequential" ${state.splitMode === 'sequential' ? 'checked' : ''} onchange="changeSplitMode('sequential')" class="text-indigo-600 focus:ring-indigo-500" />
-                <span>Chia tuần tự theo số câu (Câu 1–60, 61–120...)</span>
-              </label>
+        <div class="p-6 space-y-3.5">
+          <!-- Cloud Sync Manual Controls -->
+          <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2.5">
+            <div class="text-sm font-bold text-indigo-950">Đồng bộ Cloud thủ công</div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="forcePushToCloud()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer">
+                Đẩy dữ liệu lên Cloud
+              </button>
+              <button onclick="forcePullFromCloud()" class="px-3.5 py-2 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold transition cursor-pointer">
+                Tải dữ liệu từ Cloud về
+              </button>
             </div>
           </div>
 
-          <!-- Backup / Restore -->
-          <div class="p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-4">
-            <div>
-              <div class="text-sm font-bold text-slate-900">Xuất file sao lưu (.json)</div>
-              <div class="text-xs text-slate-500 mt-0.5">Lưu toàn bộ câu hỏi, 10 đề và tiến độ học để dự phòng.</div>
+          <!-- Backup Export & Import -->
+          <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+            <div class="text-sm font-bold text-slate-900">Sao lưu &amp; Khôi phục (.json)</div>
+            <p class="text-xs text-slate-500">Xuất toàn bộ câu hỏi và tiến trình học thành 1 file để lưu dự phòng hoặc khôi phục lại.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportBackupData()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer">
+                ${Icons.download} Xuất file sao lưu
+              </button>
+              <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer">
+                ${Icons.upload} Khôi phục sao lưu
+                <input type="file" accept=".json,application/json" class="hidden" onchange="handleImportBackup(event)" />
+              </label>
             </div>
-            <button onclick="exportBackupData()" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer">
-              ${Icons.download} Tải xuống
-            </button>
           </div>
 
           <!-- Reset Progress -->
           <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between gap-4">
             <div>
-              <div class="text-sm font-bold text-amber-900">Xóa tiến độ làm bài</div>
+              <div class="text-sm font-bold text-amber-900">Chỉ xóa tiến độ làm bài</div>
               <div class="text-xs text-amber-700/80 mt-0.5">Đặt lại điểm số và câu sai, giữ nguyên ngân hàng câu hỏi.</div>
             </div>
             <button onclick="resetProgressOnly()" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition cursor-pointer">
@@ -1144,11 +1221,11 @@
             </button>
           </div>
 
-          <!-- Reset All -->
+          <!-- Clear All -->
           <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-4">
             <div>
               <div class="text-sm font-bold text-rose-900">Xóa toàn bộ dữ liệu</div>
-              <div class="text-xs text-rose-700/80 mt-0.5">Xóa sạch ngân hàng câu hỏi và toàn bộ tiến độ.</div>
+              <div class="text-xs text-rose-700/80 mt-0.5">Xóa sạch cả ngân hàng câu hỏi lẫn tiến độ trên máy và Cloud.</div>
             </div>
             <button onclick="resetAllData()" class="shrink-0 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition cursor-pointer">
               Xóa tất cả
@@ -1159,7 +1236,7 @@
     }
 
     function openModeModal(examIdx) {
-      const ids = state.examIds[examIdx] || [];
+      const ids = state.examOrder[examIdx] || [];
       if (ids.length === 0) return;
 
       openModal(`
@@ -1191,7 +1268,7 @@
               <span class="inline-flex items-center gap-1 text-xs text-slate-500">${Icons.clock} 60:00</span>
             </div>
             <p class="text-xs text-slate-600 mb-3.5">
-              Đồng hồ đếm ngược 60 phút, không hiện đáp án ngay, hỗ trợ cắm cờ câu phân vân và chấm điểm thang 10 khi nộp bài.
+              Đồng hồ đếm ngược 60 phút, không hiện đáp án ngay, hỗ trợ cắm cờ câu phân vân (phím F) và chấm điểm thang 10 khi nộp bài.
             </p>
             <button onclick="startExamSession(${examIdx}, 'exam')" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
               Bắt đầu Thi thử 60 phút
@@ -1202,7 +1279,7 @@
     }
 
     /*************************************************************************
-     * 10. FILE UPLOAD & DATA ACTIONS
+     * 11. FILE UPLOAD & DATA MANAGEMENT HANDLERS
      *************************************************************************/
     function bindDropZone(zoneId, inputId, shouldCloseModal = false) {
       const zone = document.getElementById(zoneId);
@@ -1244,11 +1321,11 @@
             arrays.push(parsed);
           } else if (parsed && Array.isArray(parsed.questions)) {
             arrays.push(parsed.questions);
-            if (parsed.progress) Object.assign(state.progress, parsed.progress);
+            if (parsed.answeredMap) Object.assign(state.answeredMap, parsed.answeredMap);
             if (Array.isArray(parsed.wrongIds)) state.wrongIds = Array.from(new Set([...state.wrongIds, ...parsed.wrongIds]));
             if (parsed.examScores) Object.assign(state.examScores, parsed.examScores);
-            if (Array.isArray(parsed.examIds) && parsed.examIds.length > 0) {
-              state.examIds = parsed.examIds;
+            if (Array.isArray(parsed.examOrder) && parsed.examOrder.length > 0) {
+              state.examOrder = parsed.examOrder;
               restoredBackup = true;
             }
           }
@@ -1266,11 +1343,18 @@
       if (shouldCloseModal) closeModal();
       showToast(
         restoredBackup
-          ? `Đã khôi phục sao lưu (${added} câu mới, ${state.examIds.length} đề).`
-          : `Đã nhập ${added} câu mới (bỏ qua ${skipped} câu trùng) và chia thành ${state.examIds.length} đề.`,
+          ? `Đã khôi phục sao lưu (${added} câu mới, ${state.examOrder.length} đề).`
+          : `Đã nhập ${added} câu mới (bỏ qua ${skipped} câu trùng) và chia thành ${state.examOrder.length} đề.`,
         'success'
       );
       renderDashboard();
+    }
+
+    async function handleImportBackup(e) {
+      if (e.target.files?.length > 0) {
+        await processJsonFiles(e.target.files, true);
+        e.target.value = '';
+      }
     }
 
     async function handlePasteJson() {
@@ -1295,18 +1379,19 @@
       renderDashboard();
     }
 
-    async function changeSplitMode(mode) {
+    async function changeDistributionMode(mode) {
+      if (state.distributionMode === mode) return;
       buildTenExams(mode, false);
-      await saveMetaToCloud();
-      showToast(`Đã chuyển sang chế độ: ${mode === 'even' ? 'Chia đều các chương' : 'Chia tuần tự'}.`, 'success');
+      schedulePushProgress();
+      showToast(`Đã chuyển sang chế độ: ${mode === 'even' ? 'Chia đều các chương' : 'Tuần tự theo câu'}.`, 'success');
       renderDashboard();
     }
 
     async function reshuffleTenExams() {
       if (state.questions.length === 0) return;
-      buildTenExams(state.splitMode, true);
-      await saveMetaToCloud();
-      showToast('Đã tạo lại bộ 10 đề ngẫu nhiên từ ngân hàng câu hỏi!', 'success');
+      buildTenExams(state.distributionMode, true);
+      schedulePushProgress();
+      showToast('Đã tạo lại bộ 10 đề ngẫu nhiên!', 'success');
       renderDashboard();
     }
 
@@ -1322,10 +1407,12 @@
     }
 
     async function resetProgressOnly() {
-      state.progress = {};
+      state.answeredMap = {};
       state.wrongIds = [];
       state.examScores = {};
-      await saveMetaToCloud();
+      state.updatedAt = Date.now();
+      saveLocalCache();
+      await pushProgressToCloud();
       closeModal();
       showToast('Đã đặt lại toàn bộ tiến độ học tập.', 'info');
       renderDashboard();
@@ -1333,22 +1420,25 @@
 
     async function resetAllData() {
       state.questions = [];
-      state.examIds = [];
-      state.progress = {};
+      state.examOrder = [];
+      state.answeredMap = {};
       state.wrongIds = [];
       state.examScores = {};
-      await saveBankToCloud();
+      state.updatedAt = Date.now();
+      state.bankUpdatedAt = Date.now();
+      saveLocalCache();
+      await pushBankToCloud();
       closeModal();
       showToast('Đã xóa toàn bộ dữ liệu.', 'info');
       renderDashboard();
     }
 
     /*************************************************************************
-     * 11. QUIZ ENGINE (PRACTICE, EXAM 60 MIN, WRONG REVIEW)
+     * 12. QUIZ ENGINE (PRACTICE, EXAM 60 MIN, WRONG REVIEW)
      *************************************************************************/
     function startExamSession(examIdx, mode) {
       const qMap = getQuestionMap();
-      const ids = state.examIds[examIdx] || [];
+      const ids = state.examOrder[examIdx] || [];
       const questions = ids.map(id => qMap[id]).filter(Boolean);
       if (questions.length === 0) return;
 
@@ -1356,7 +1446,7 @@
       initSession({
         mode,
         examIndex: examIdx,
-        title: `Đề số ${examIdx + 1} (${questions.length} câu)`,
+        title: `Đề ${examIdx + 1} (${questions.length} câu)`,
         questions,
       });
     }
@@ -1390,7 +1480,7 @@
         flagged: {},
         submitted: false,
         navFilter: 'all',
-        timerSeconds: mode === 'exam' ? 60 * 60 : 0, // 60 minutes
+        timerSeconds: mode === 'exam' ? 60 * 60 : 0,
         timerInterval: null,
         startTime: Date.now(),
         resultFilterWrongOnly: false,
@@ -1433,7 +1523,7 @@
 
       if (session.mode === 'practice' || session.mode === 'wrong') {
         recordQuestionResult(q, optionIndex);
-        scheduleSaveMeta();
+        schedulePushProgress();
       }
 
       renderQuizView();
@@ -1448,7 +1538,7 @@
 
     function recordQuestionResult(q, chosenIndex) {
       const isCorrect = chosenIndex === q.answer;
-      state.progress[q.id] = {
+      state.answeredMap[q.id] = {
         chosen: chosenIndex,
         isCorrect,
         updatedAt: Date.now(),
@@ -1478,6 +1568,8 @@
           if (chosen !== undefined) {
             recordQuestionResult(q, chosen);
             if (chosen === q.answer) correctCount++;
+          } else {
+            if (!state.wrongIds.includes(q.id)) state.wrongIds.push(q.id);
           }
         }
         const score = session.questions.length > 0 ? (correctCount / session.questions.length) * 10 : 0;
@@ -1492,7 +1584,7 @@
             updatedAt: Date.now(),
           };
         }
-        saveMetaToCloud();
+        schedulePushProgress();
       }
 
       session.view = 'result';
@@ -1512,7 +1604,7 @@
     }
 
     function renderQuizView() {
-      const app = document.getElementById('app');
+      const appEl = document.getElementById('app');
       const q = session.questions[session.currentIndex];
       const total = session.questions.length;
       const chosen = session.answers[q.id];
@@ -1591,7 +1683,7 @@
 
       const answeredCount = Object.keys(session.answers).length;
 
-      app.innerHTML = `
+      appEl.innerHTML = `
         <!-- Top Bar -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-card px-4 sm:px-6 py-3.5 mb-6 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
@@ -1631,14 +1723,14 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-5 sm:p-7 fade-in">
               <div class="flex items-center justify-between gap-2 mb-4">
                 <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Chương ${escapeHtml(q.chapterKey)}
+                  ${escapeHtml(q.chapter)}
                 </span>
                 <div class="flex items-center gap-3">
                   <button onclick="toggleFlagCurrent()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
                     isFlagged ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
                   }">
                     ${isFlagged ? Icons.flagSolid : Icons.flag}
-                    <span>${isFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
+                    <span>${isFlagged ? 'Đã cắm cờ' : 'Cắm cờ (F)'}</span>
                   </button>
                   <span class="text-xs text-slate-400 hidden sm:inline">Phím tắt: 1–4 / A–D, ← →</span>
                 </div>
@@ -1657,7 +1749,7 @@
                   <div class="flex items-start gap-3">
                     ${Icons.bulb}
                     <div class="flex-1 min-w-0">
-                      <div class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-1">Giải thích chi tiết</div>
+                      <div class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-1">GIẢI THÍCH CHI TIẾT</div>
                       <p class="text-sm text-slate-800 leading-relaxed">
                         ${q.explanation ? escapeHtml(q.explanation) : 'Đáp án đúng là phương án ' + (letters[q.answer] || q.answer + 1) + '.'}
                       </p>
@@ -1703,7 +1795,7 @@
               ${[
                 { key: 'all', label: 'Tất cả' },
                 { key: 'unanswered', label: 'Chưa làm' },
-                { key: 'flagged', label: 'Đánh dấu' },
+                { key: 'flagged', label: 'Cắm cờ' },
                 ...(session.mode !== 'exam' ? [{ key: 'correct', label: 'Đúng' }, { key: 'wrong', label: 'Sai' }] : []),
               ].map(f => `
                 <button onclick="setNavFilter('${f.key}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
@@ -1719,7 +1811,7 @@
             <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
               <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Đúng</span>
               <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Sai</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Đánh dấu</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Cắm cờ</span>
               <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-200"></span>Chưa làm</span>
             </div>
           </div>
@@ -1728,7 +1820,7 @@
     }
 
     /*************************************************************************
-     * 12. RESULT VIEW
+     * 13. RESULT VIEW
      *************************************************************************/
     function toggleResultWrongFilter() {
       session.resultFilterWrongOnly = !session.resultFilterWrongOnly;
@@ -1736,7 +1828,7 @@
     }
 
     function renderResultView() {
-      const app = document.getElementById('app');
+      const appEl = document.getElementById('app');
       const total = session.questions.length;
       let correct = 0;
       let wrong = 0;
@@ -1745,7 +1837,7 @@
       for (const q of session.questions) {
         const ans = session.answers[q.id];
         if (ans === q.answer) correct++;
-        else if (ans !== undefined) {
+        else {
           wrong++;
           sessionWrongIds.push(q.id);
         }
@@ -1771,7 +1863,7 @@
         return `
           <div class="bg-white rounded-xl border ${isCorrect ? 'border-slate-200' : 'border-rose-200'} p-5">
             <div class="flex items-center justify-between gap-2 mb-2.5">
-              <span class="text-xs font-bold text-slate-500">Câu ${idx + 1} • Chương ${escapeHtml(q.chapterKey)}</span>
+              <span class="text-xs font-bold text-slate-500">Câu ${idx + 1} • ${escapeHtml(q.chapter)}</span>
               ${badge}
             </div>
             <p class="text-sm sm:text-base font-bold text-slate-900 mb-3">${escapeHtml(q.question)}</p>
@@ -1795,7 +1887,7 @@
         `;
       }).join('');
 
-      app.innerHTML = `
+      appEl.innerHTML = `
         <div class="max-w-4xl mx-auto fade-in space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-card p-6 sm:p-8 text-center">
             <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-3">
@@ -1813,7 +1905,7 @@
                 <div class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">${correct}/${total}</div>
               </div>
               <div class="p-4 rounded-xl bg-rose-50/70 border border-rose-100">
-                <div class="text-xs text-rose-600 font-medium">Làm sai</div>
+                <div class="text-xs text-rose-600 font-medium">Sai / Chưa làm</div>
                 <div class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-1">${wrong}</div>
               </div>
               <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
@@ -1825,7 +1917,7 @@
             <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
               ${sessionWrongIds.length > 0 ? `
                 <button onclick="startWrongReview(${JSON.stringify(sessionWrongIds).replace(/"/g, '&quot;')})" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
-                  ${Icons.refresh} Ôn ngay ${sessionWrongIds.length} câu vừa sai
+                  ${Icons.refresh} Ôn ngay ${sessionWrongIds.length} câu chưa đúng
                 </button>
               ` : ''}
               <button onclick="renderDashboard()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
@@ -1838,7 +1930,7 @@
             <h2 class="text-lg font-bold text-slate-900">Xem lại lời giải chi tiết (${reviewList.length} câu)</h2>
             <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer select-none">
               <input type="checkbox" ${session.resultFilterWrongOnly ? 'checked' : ''} onchange="toggleResultWrongFilter()" class="rounded text-rose-600 focus:ring-rose-500" />
-              <span>Chỉ xem câu sai / chưa làm</span>
+              <span>Chỉ xem câu sai</span>
             </label>
           </div>
 
@@ -1850,7 +1942,7 @@
     }
 
     /*************************************************************************
-     * 13. EXPOSE GLOBAL HANDLERS & KEYBOARD SHORTCUTS
+     * 14. EXPOSE GLOBAL HANDLERS, KEYBOARD SHORTCUTS & BOOT
      *************************************************************************/
     Object.assign(window, {
       openAuthModal,
@@ -1858,14 +1950,17 @@
       handleEmailAuth,
       handleSignOut,
       openImportModal,
-      openManageModal,
+      openSettingsModal,
       openModeModal,
       closeModal,
       handlePasteJson,
+      handleImportBackup,
       loadSampleQuestions,
-      changeSplitMode,
+      changeDistributionMode,
       reshuffleTenExams,
       exportBackupData,
+      forcePushToCloud,
+      forcePullFromCloud,
       resetProgressOnly,
       resetAllData,
       startExamSession,
@@ -1891,7 +1986,7 @@
       else if (key === 'f') toggleFlagCurrent();
     });
 
-    // Boot
+    loadLocalCache();
     renderDashboard();
     initFirebase();
   </script>
